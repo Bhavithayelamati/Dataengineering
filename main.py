@@ -1,115 +1,62 @@
-import pandas as pd
-from database_utils import DatabaseConnector
-from data_extraction import DataExtractor
+import argparse
+from pathlib import Path
+
 from data_cleaning import DataCleaning
+from data_extraction import DataExtractor
 
-def upload_dim_users():
-    de = DataExtractor()
-    db = DatabaseConnector()
-    dc = DataCleaning()
-    # connect to base and get list of frames
-    cred = db.read_db_creds("db_creds.yaml")
-    engine = db.init_db_engine(cred)
-    engine.connect()
-    tables_list = db.list_db_tables(engine)
-    # get clean chosen frame
-    df_name = tables_list[1]
-    df = dc.clean_user_data(de.read_rds_table(engine, df_name))
-    print(df.head())
-    # upload to the db
-    cred = db.read_db_creds("db_creds.yaml")
-    engine = db.init_db_engine(cred)
-    engine.connect()
-    db.upload_to_db(df, 'dim_users', engine)
 
-def upload_dim_card_details():
-    de = DataExtractor()
-    db = DatabaseConnector()
-    dc = DataCleaning()
-    # get data from pdf
-    df = de.retrieve_pdf_data('https://data-handling-public.s3.eu-west-1.amazonaws.com/card_details.pdf')
-    print(df.head())
-    print(df.info())
-    # clean data
-    df = dc.clean_card_data(df)
-    print(df.info())
-    print(df.head())
-    # upload to the db
-    cred = db.read_db_creds("db_creds.yaml")
-    engine = db.init_db_engine(cred)
-    db.upload_to_db(df, 'dim_card_details', engine)
+INPUT_FILES = {
+    "legacy_users.csv": ("dim_users.csv", "clean_user_data"),
+    "legacy_store_details.csv": ("dim_store_details.csv", "clean_store_data"),
+    "orders_table.csv": ("orders_table.csv", "clean_order_data"),
+}
 
-def upload_dim_products():
-    de = DataExtractor()
-    db = DatabaseConnector()
-    dc = DataCleaning()
-    # get data from s3
-    df = de.extract_from_s3()
-    df = dc.convert_product_weights(df, 'weight')
-    # clean data
-    df = dc.clean_products_data(df)
-    print(df['product_price'].sum())
-    # upload to db
-    cred = db.read_db_creds("db_creds.yaml")
-    engine = db.init_db_engine(cred)
-    engine.connect()
-    # db.upload_to_db(df,'dim_products',engine)
 
-def upload_dim_store_details():
-    de = DataExtractor()
-    db = DatabaseConnector()
-    dc = DataCleaning()
-    # get data
-    df = de.retrieve_stores_data()
-    print(df[df['store_code'] == 'WEB-1388012W'])
-    df.to_csv('dim_store_details.csv')
-    # clean data
-    df = dc.clean_store_data(df)
-    # upload to db
-    cred = db.read_db_creds("db_creds.yaml")
-    engine = db.init_db_engine(cred)
-    engine.connect()
-    # db.upload_to_db(df,'dim_store_details',engine)
+def run_pipeline(input_dir, output_dir):
+    input_dir = Path(input_dir)
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
 
-def upload_orders():
-    de = DataExtractor()
-    db = DatabaseConnector()
-    dc = DataCleaning()
-    # connect to db
-    cred = db.read_db_creds("db_creds.yaml")
-    engine = db.init_db_engine(cred)
-    engine.connect()
-    tables_list = db.list_db_tables(engine)
-    # get frame name and download
-    df_name = tables_list[2]
-    df = de.read_rds_table(engine, df_name)
-    df.to_csv('orders_table.csv')
-    # clean data
-    df = dc.clean_order_data(df)
-    # print(df.info())
-    print(df['product_quantity'].sum())
-    # upload to db
-    cred = db.read_db_creds("db_creds.yaml")
-    engine = db.init_db_engine(cred)
-    engine.connect()
-    # db.upload_to_db(df,'orders_table',engine)
+    extractor = DataExtractor()
+    cleaning = DataCleaning()
+    results = {}
 
-def dim_date_times():
-    de = DataExtractor()
-    db = DatabaseConnector()
-    dc = DataCleaning()
-    df = de.extract_from_s3_by_link()
-    df.to_csv('dim_date_times.csv')
+    for input_name, (output_name, cleaning_method) in INPUT_FILES.items():
+        input_path = input_dir / input_name
+        if not input_path.is_file():
+            raise FileNotFoundError("Required input file not found: {}".format(input_path))
 
-    df = dc.clean_date_time(df)
-    cred = db.read_db_creds("db_creds.yaml")
-    engine = db.init_db_engine(cred)
-    engine.connect()
-    # db.upload_to_db(df,'dim_date_times',engine)
+        read_options = {}
+        if input_name == "orders_table.csv":
+            read_options["dtype"] = {"card_number": "string"}
+        frame = extractor.read_csv(input_path, **read_options)
+        cleaned = getattr(cleaning, cleaning_method)(frame)
+        output_path = output_dir / output_name
+        cleaned.to_csv(output_path, index=False)
+        results[output_name] = len(cleaned)
+        print("Wrote {} rows to {}".format(len(cleaned), output_path))
 
-if __name__ == '__main__':
-    # upload_orders()
-    # upload_dim_products()
-    # dim_date_times()
-    # upload_orders()
-    upload_dim_store_details()
+    return results
+
+
+def main():
+    project_dir = Path(__file__).resolve().parent
+    parser = argparse.ArgumentParser(description="Clean the local retail CSV datasets.")
+    parser.add_argument(
+        "--input-dir",
+        type=Path,
+        default=project_dir,
+        help="Directory containing the three source CSV files.",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=project_dir / "outputs",
+        help="Directory where cleaned CSV files will be written.",
+    )
+    args = parser.parse_args()
+    run_pipeline(args.input_dir, args.output_dir)
+
+
+if __name__ == "__main__":
+    main()

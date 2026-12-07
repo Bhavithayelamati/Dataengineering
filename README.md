@@ -1,55 +1,53 @@
 # Multinational Retail Data Centralization
 
-## Table of Contents
-- [Project Overview](#project-overview)
-- [Project Structure](#project-structure)
-- [How to Use](#how-to-use)
-- [Database Credentials](#database-credentials)
-- [Contributing](#contributing)
-- [License](#license)
+This repository contains a local CSV cleaning pipeline for the retail data
+files checked into the project. It cleans legacy users, store details, and
+orders data, and writes the results as CSV files.
 
-## Project Overview
+## Run locally
 
-This project, part of the Data Science Career Accelerator at Ai Core, tackles centralizing sales data for a multinational retail company. The goal is to enhance accessibility and analytical capabilities by consolidating sales data into a PostgreSQL database. The project follows a star schema design, and data-driven insights are derived through PostgreSQL queries.
+1. Install Python 3.12.
+2. (Optional) Create and activate a virtual environment.
+3. Install dependencies:
 
-## Project Structure
+   ```powershell
+   python -m pip install -r requirements.txt
+   ```
 
-### Milestone 1 - Set up the environment
+4. Run the pipeline from the repository root:
 
-### Milestone 2 - Data Extraction and Cleaning
-- `data_cleaning.py`: Contains the `DataCleaning` class for data cleaning.
-- `data_extraction.py`: Includes the `DataExtractor` class for data extraction.
-- `database_utils.py`: Defines the `DatabaseConnector` class for database interaction.
-- `main.py`: Main script to execute the data handling process.
-- `db_creds.yaml`: Database credentials file (Add this to `.gitignore`).
+   ```powershell
+   python main.py
+   ```
 
-### Milestone 3 - Create the Database Schema
-This milestone is dedicated to creating the database schema, defining the structure of our database, including entities, relationships, and constraints necessary for the project's functionality.
-- Task 1: Cast the columns of the orders_table to the correct data types.
-- Task 2: Cast the columns of the dim_users_table to the correct data types.
-- Task 3: Update the dim_store_details table.
-- Task 4: Make changes to the dim_products table for the delivery team.
-- Task 5: Update the dim_products table with the required data types.
-- Task 6: Update the dim_date_times table.
-- Task 7: Updating the dim_card_details table.
-- Task 8: Create the primary keys in the dimension tables.
-- Task 9: Finalizing the star-based schema & adding the foreign keys to the orders table.
-- Task 10: Update the latest code changes to GitHub.
+The default input files are `legacy_users.csv`, `legacy_store_details.csv`,
+and `orders_table.csv` in the repository root. Cleaned files are written to
+`outputs/`. You can choose other directories:
 
-### Milestone 4: Querying the Data
-In Milestone 4, query the available data to extract meaningful insights for the business. The queries are designed to answer specific questions and provide valuable metrics that can aid in decision-making.
+```powershell
+python main.py --input-dir path\to\csv-files --output-dir path\to\output
+```
 
-## Installation
-- Technologies Used:
-  - Python (Pandas, NumPy)
-  - PostgreSQL
-  - AWS (boto3)
-  - SQLalchemy
-  - psycopg2
-  - tabula-py
-  - YAML (library)
+## GitHub Actions
+
+The workflow in `.github/workflows/ci.yml` runs the tests and cleaning pipeline
+on pushes, pull requests, or manual dispatch. The cleaned CSVs are published
+as the `cleaned-retail-data` workflow artifact; generated files are not
+committed to the repository.
+
+## Visual Studio Code
+
+Open the repository folder in Visual Studio Code. The workspace recommends
+the Python and Pylance extensions. Select your Python interpreter, then use
+the integrated terminal to install dependencies and run the commands above.
+
+## Data scope
+
+The automated pipeline uses the three local CSV inputs listed above. It does
+not connect to a database or fetch data from external services. Card details,
+products, and date-time data are not included in this local pipeline because
+their source files are not present in the repository.
 
 ## License
-MIT License
 
-Copyright (c) 2024 by Bhavitha Yelamati
+MIT License
